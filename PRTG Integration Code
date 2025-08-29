@@ -1,0 +1,418 @@
+import requests
+from html.parser import HTMLParser
+from datetime import datetime
+import json
+
+requests.packages.urllib3.disable_warnings()
+
+RESET_KEY = "reset_fetch"
+
+class MLStripper(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.reset()
+        self.fed = []
+
+    def handle_data(self, d):
+        self.fed.append(d)
+
+    def get_data(self):
+        return ''.join(self.fed)
+
+def strip_tags(html: str) -> str:
+    s = MLStripper()
+    s.feed(html)
+    return s.get_data()
+
+class Client(BaseClient):
+    def __init__(self, base_url: str, verify: bool, proxy: bool, params: dict):
+        super().__init__(base_url=base_url, verify=verify, proxy=proxy)
+        credentials = params.get('credentials', {})
+        self.username = credentials.get('identifier')
+        self.passhash = credentials.get('password')
+
+    def _handle_test_connection_errors(self, res):
+        if res.status_code == 401:
+            raise DemistoException("Unauthorized: Invalid username or passhash.")
+        elif res.status_code == 403:
+            raise DemistoException("Forbidden: Access denied.")
+        elif res.status_code == 404:
+            raise DemistoException("Not Found: API endpoint incorrect.")
+        elif res.status_code >= 400:
+            raise DemistoException(f"HTTP {res.status_code} Error: {res.text}")
+
+    def test_connection(self) -> None:
+        params = {
+            "content": "sensors",
+            "columns": "objid",
+            "count": 1,
+            "username": self.username,
+            "passhash": self.passhash
+        }
+        self._http_request(
+            method='GET',
+            url_suffix='api/table.json',
+            params=params,
+            error_handler=self._handle_test_connection_errors
+        )
+
+    def get_information_device(self, device_name: str) -> list:
+        params = {
+            "content": "devices",
+            "columns": "objid,device,host,group,status,priority",
+            "filter_device": device_name,
+            "username": self.username,
+            "passhash": self.passhash
+        }
+        response = self._http_request(
+            method='GET',
+            url_suffix='api/table.json',
+            params=params
+        )
+        return response.get('devices', [])
+
+    def fetch_down_sensors(self) -> list:
+        params = {
+            "content": "sensors",
+            "columns": "objid,device,sensor,status,message,downtimesince,priority,tags,group",
+            "filter_status": "5",  # Down
+            "username": self.username,
+            "passhash": self.passhash
+        }
+        response = self._http_request(
+            method='GET',
+            url_suffix='api/table.json',
+            params=params
+        )
+        return response.get('sensors', [])
+
+    def fetch_warning_sensors(self) -> list:
+        params = {
+            "content": "sensors",
+            "columns": "objid,device,sensor,status,message,downtimesince,priority,tags,group",
+            "filter_status": "4",  # Warning
+            "username": self.username,
+            "passhash": self.passhash
+        }
+        response = self._http_request(
+            method='GET',
+            url_suffix='api/table.json',
+            params=params
+        )
+        return response.get('sensors', [])
+
+
+def test_module_command(client: Client) -> str:
+    client.test_connection()
+    return 'ok'
+
+
+def get_information(client: Client, args: dict):
+    device_name = args.get('device_name', '')
+    if not device_name:
+        return_error("Missing required argument: device_name")
+
+    devices = client.get_information_device(device_name)
+    if not devices:
+        return_results(f"No information found for device '{device_name}'")
+
+    cleaned_devices = []
+    for device in devices:
+        cleaned = {k: v for k, v in device.items()
+                   if not k.endswith('_raw') and not k.startswith('_')}
+        cleaned_devices.append(cleaned)
+
+    return_results(CommandResults(
+        readable_output=f"### PRTG Device Info for `{device_name}`\n{tableToMarkdown('Device Info', cleaned_devices)}",
+        outputs_prefix="PRTG.Device",
+        outputs_key_field="objid",
+        outputs=cleaned_devices
+    ))
+
+def reset_tracking_command():
+    ctx = demisto.getIntegrationContext() or {}
+    ctx[RESET_KEY] = True
+    demisto.setIntegrationContext(ctx)
+    return "Reset flag set. The next fetch will reset tracking and re-fetch all alerts."
+
+def exclude_sensor_command():
+    args = demisto.args()
+    alert_category = args.get("alert_category", "").strip().capitalize()
+    device = args.get("device", "").strip()
+    sensor = args.get("sensor", "").strip()
+    username = args.get("Username", "").strip()
+    message = args.get("message", "").strip()
+
+    if not username:
+        return_error("Username argument is required.")
+    if alert_category not in {"Down", "Warning"}:
+        return_error("Invalid alert_category. Must be 'Down' or 'Warning'.")
+    if not device:
+        return_error("Device argument is required.")
+
+    def normalize_sensor(s):
+        return s if s else "All Sensors"
+
+    normalized_sensor = normalize_sensor(sensor)
+
+    ctx = demisto.getIntegrationContext() or {}
+    excluded_sensors = ctx.get("excluded_sensors", [])
+
+    for ex in excluded_sensors:
+        ex_message = ex.get("message", "")
+        if (ex["category"] == alert_category and
+            ex["device"] == device and
+            normalize_sensor(ex.get("sensor", "")) == normalized_sensor and
+            (ex_message == "" or ex_message == message)):
+            return_error(f"This exclusion already exists for category '{alert_category}', device '{device}', "
+                         f"sensor '{normalized_sensor}', and message '{ex_message or 'Any'}'.")
+
+    next_id = 1
+    if excluded_sensors:
+        used_ids = sorted([ex["id"] for ex in excluded_sensors])
+        for i in range(1, len(used_ids) + 2):
+            if i not in used_ids:
+                next_id = i
+                break
+
+    added_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    new_exclusion = {
+        "id": next_id,
+        "category": alert_category,
+        "device": device,
+        "sensor": sensor,
+        "message": message,
+        "added_by": username,
+        "added_at": added_at
+    }
+
+    excluded_sensors.append(new_exclusion)
+    ctx["excluded_sensors"] = excluded_sensors
+    demisto.setIntegrationContext(ctx)
+
+    # Format output table
+    formatted = [{
+        "ID": ex["id"],
+        "Category": ex["category"],
+        "Device": ex["device"],
+        "Sensor": ex["sensor"] or "All Sensors",
+        "Message": ex.get("message", "") or "Any",
+        "AddedBy": ex["added_by"],
+        "AddedAt": ex["added_at"]
+    } for ex in excluded_sensors]
+
+    return_results(CommandResults(
+        readable_output=f"### Current Exclusions\n{tableToMarkdown('Exclusions', formatted)}",
+        outputs_prefix="PRTG.Exclusion",
+        outputs_key_field="ID",
+        outputs=formatted
+    ))
+
+
+def list_exclusions_command():
+    ctx = demisto.getIntegrationContext() or {}
+    excluded_sensors = ctx.get("excluded_sensors", [])
+
+    if not excluded_sensors:
+        return_results("No exclusions are currently set.")
+
+    formatted = []
+    for ex in sorted(excluded_sensors, key=lambda x: x["id"]):
+        formatted.append({
+            "ID": ex.get("id"),
+            "Alert Category": ex.get("category", ""),
+            "Device": ex.get("device", ""),
+            "Sensor": ex.get("sensor", "") or "All Sensors",
+            "Message": ex.get("message", "") or "Any",
+            "Added By": ex.get("added_by", "unknown"),
+            "Added At": ex.get("added_at", "unknown")
+        })
+
+    return_results(CommandResults(
+        readable_output=f"### Current Exclusions\n{tableToMarkdown('Exclusions', formatted)}",
+        outputs_prefix="PRTG.Exclusion",
+        outputs_key_field="ID",
+        outputs=formatted
+    ))
+
+
+def reset_exclusions_command():
+    ctx = demisto.getIntegrationContext() or {}
+    ctx["excluded_sensors"] = []
+    demisto.setIntegrationContext(ctx)
+    return_results("All exclusions have been reset.")
+
+def remove_exclusion_command():
+    args = demisto.args()
+    exclusion_id = args.get("ID")
+    username = args.get("Username", "").strip()
+
+    if not username:
+        return_error("Username argument is required.")
+    if not exclusion_id:
+        return_error("Exclusion ID argument 'id' is required.")
+
+    try:
+        exclusion_id = int(exclusion_id)
+    except ValueError:
+        return_error("Exclusion ID must be an integer.")
+
+    ctx = demisto.getIntegrationContext() or {}
+    excluded_sensors = ctx.get("excluded_sensors", [])
+
+    exclusion_to_remove = None
+    for ex in excluded_sensors:
+        if ex["id"] == exclusion_id:
+            exclusion_to_remove = ex
+            break
+
+    if not exclusion_to_remove:
+        return_error(f"No exclusion found with ID {exclusion_id}.")
+
+    excluded_sensors.remove(exclusion_to_remove)
+    ctx["excluded_sensors"] = excluded_sensors
+    demisto.setIntegrationContext(ctx)
+
+    # Prepare output (with message)
+    formatted = [{
+        "ID": ex["id"],
+        "Category": ex["category"],
+        "Device": ex["device"],
+        "Sensor": ex["sensor"] or "All Sensors",
+        "Message": ex.get("message", "") or "Any",
+        "AddedBy": ex["added_by"],
+        "AddedAt": ex["added_at"]
+    } for ex in excluded_sensors]
+
+    return_results(CommandResults(
+        readable_output=(
+            f"### Exclusion ID {exclusion_id} removed by {username}.\n\n"
+            f"### Current Exclusions\n{tableToMarkdown('Exclusions', formatted)}"
+        ),
+        outputs_prefix="PRTG.Exclusion",
+        outputs_key_field="ID",
+        outputs=formatted
+    ))
+
+
+
+def fetch_incidents(client: Client, last_run: dict) -> tuple[list, dict]:
+    ctx = demisto.getIntegrationContext()
+    if ctx and ctx.get(RESET_KEY):
+        demisto.setLastRun({})
+        ctx.pop(RESET_KEY)
+        demisto.setIntegrationContext(ctx)
+        last_run = {}
+
+    exclusions = ctx.get("excluded_sensors", [])
+    exclusion_rules = set(
+        (ex["category"], ex["device"], ex.get("sensor", "")) for ex in exclusions
+    )
+
+    fetched_ids = set(last_run.get("fetched_ids", []))
+    incidents = []
+    new_fetched_ids = set()
+
+    down_sensors = client.fetch_down_sensors()
+    warning_sensors = client.fetch_warning_sensors()
+
+    current_down_ids = set(str(s.get("objid")) for s in down_sensors)
+    current_warning_ids = set(str(s.get("objid")) for s in warning_sensors)
+
+    sensors_back_up = fetched_ids - (current_down_ids | current_warning_ids)
+    fetched_ids -= sensors_back_up
+
+    for sensor in down_sensors:
+        sensor_id = str(sensor.get("objid"))
+        device_name = sensor.get("device", "").strip()
+        sensor_name = sensor.get("sensor", "").strip()
+
+        if ("Down", device_name, sensor_name) in exclusion_rules or \
+           ("Down", device_name, "") in exclusion_rules:
+            continue
+
+        if sensor_id not in fetched_ids:
+            incidents.append({
+                "name": f"[PRTG] Down Sensor - {sensor_name} on {device_name}",
+                "occurred": datetime.utcnow().isoformat() + "Z",
+                "rawJSON": json.dumps(sensor),
+                "details": strip_tags(sensor.get("message", "")),
+                "severity": 2
+            })
+            new_fetched_ids.add(sensor_id)
+
+    for sensor in warning_sensors:
+        sensor_id = str(sensor.get("objid"))
+        device_name = sensor.get("device", "").strip()
+        sensor_name = sensor.get("sensor", "").strip()
+
+        if ("Warning", device_name, sensor_name) in exclusion_rules or \
+           ("Warning", device_name, "") in exclusion_rules:
+            continue
+
+        if sensor_id not in fetched_ids and sensor_id not in new_fetched_ids:
+            incidents.append({
+                "name": f"[PRTG] Warning Sensor - {sensor_name} on {device_name}",
+                "occurred": datetime.utcnow().isoformat() + "Z",
+                "rawJSON": json.dumps(sensor),
+                "details": strip_tags(sensor.get("message", "")),
+                "severity": 1
+            })
+            new_fetched_ids.add(sensor_id)
+
+    combined_fetched_ids = fetched_ids.union(new_fetched_ids)
+
+    updated_last_run = {
+        "fetched_ids": list(combined_fetched_ids),
+        "last_run_time": datetime.utcnow().strftime("%B %d, %Y %I:%M %p")
+    }
+
+    return incidents, updated_last_run
+
+def main():
+    params = demisto.params()
+    base_url = params.get('url')
+    verify = not params.get('insecure', False)
+    use_proxy = params.get('proxy', False)
+
+    client = Client(base_url=base_url, verify=verify, proxy=use_proxy, params=params)
+    command = demisto.command()
+
+    try:
+        if command == 'test-module':
+            return_results(test_module_command(client))
+
+        elif command == 'Get_Information_Prtg':
+            get_information(client, demisto.args())
+
+        elif command == 'fetch-incidents':
+            last_run = demisto.getLastRun()
+            incidents, new_last_run = fetch_incidents(client, last_run)
+            demisto.setLastRun(new_last_run)
+            demisto.incidents(incidents)
+
+        elif command == 'reset_last_run':
+            return_results(reset_tracking_command())
+
+        elif command == 'Exclude_Sensor':
+            exclude_sensor_command()
+
+        elif command == 'List_Excluded_Sensors':
+            list_exclusions_command()
+
+        elif command == 'Reset_Exclusions':
+            reset_exclusions_command()
+
+        elif command == 'Remove_Exclusions':
+            remove_exclusion_command()
+
+        else:
+            return_error(f"Unknown command: {command}")
+
+    except Exception as e:
+        return_error(f"Error in PRTGIntegration: {str(e)}", error=e)
+
+
+if __name__ in ['__main__', 'builtin', 'builtins']:
+    main()
