@@ -1,5 +1,6 @@
 # Xsoar-PRTG-integration
 Use the PRTG Network Monitor integration to retrieve real-time monitoring data, including sensor alerts, statuses, and performance metrics. Query the PRTG API endpoints to track critical infrastructure health, detect downtime or warning conditions, and trigger automated responses in your SOAR workflows
+
 ![PRTG Logo](https://searchvectorlogo.com/wp-content/uploads/2021/03/prtg-network-monitor-logo-vector.png)
 
 ## PRTG Integration for Cortex XSOAR: Overview and Capabilities
