@@ -24,9 +24,7 @@ The integration also supports resetting the alert fetch state to clear previousl
 
 ## Reminder
 
-> This repository contains only the **source code** for the **PRTG Integration v1** for Cortex XSOAR.  
-> It is **not a complete content pack** — it does not include Playbooks, Dashboards, Classifiers, or Layouts.  
->  
-> If you have questions, issues, or feedback, feel free to reach out:  
-> - **Email**: Mahammad.Rahimov@proton.me  
-> - **LinkedIn**: [Mahammad Rahimov](https://www.linkedin.com/in/mahammadr/)
+This repository contains only the **source code** for the **PRTG Integration v1** for Cortex XSOAR. It is **not a complete content pack** — it does not include Playbooks, Dashboards, Classifiers, or Layouts.  
+If you have questions, issues, or feedback, feel free to reach out:  
+- **Email**: Mahammad.Rahimov@proton.me  
+- **LinkedIn**: [Mahammad Rahimov](https://www.linkedin.com/in/mahammadr/)
