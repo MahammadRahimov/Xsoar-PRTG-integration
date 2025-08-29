@@ -29,4 +29,4 @@ The integration also supports resetting the alert fetch state to clear previousl
 >  
 > If you have questions, issues, or feedback, feel free to reach out:  
 > - **Email**: Mahammad.Rahimov@proton.me  
-> - **LinkedIn**: [Your LinkedIn Profile](https://www.linkedin.com/in/mahammadr/)
+> - **LinkedIn**: [Mahammad Rahimov](https://www.linkedin.com/in/mahammadr/)
