@@ -51,7 +51,7 @@ This seamless sync of PRTG alerts into Cortex XSOAR improves visibility and acce
 
 ## Reminder
 
-> ⚠️ This repository contains **only the source code** for the **PRTG Integration v1** for Cortex XSOAR.  
+> This repository contains **only the source code** for the **PRTG Integration v1** for Cortex XSOAR.  
 > It is **not a complete content pack** — it does not include playbooks, dashboards, classifiers, or layouts.
 
 If you have any questions or feedback, feel free to reach out:  
