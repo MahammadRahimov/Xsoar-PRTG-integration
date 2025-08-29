@@ -2,7 +2,7 @@
 Use the PRTG Network Monitor integration to retrieve real-time monitoring data, including sensor alerts, statuses, and performance metrics. Query the PRTG API endpoints to track critical infrastructure health, detect downtime or warning conditions, and trigger automated responses in your SOAR workflows
 
 <p align="center">
-  <img src="[images/device-overview.png](https://searchvectorlogo.com/wp-content/uploads/2021/03/prtg-network-monitor-logo-vector.png)" alt="Device Overview" width="45%" />
+  <img src="https://searchvectorlogo.com/wp-content/uploads/2021/03/prtg-network-monitor-logo-vector.png" alt="Device Overview" width="45%" />
   <img src="https://i0.wp.com/slashnext.com/wp-content/uploads/2020/11/Cortex_XSoar_logos_RGB-Vertical.png" alt="Sensor Status" width="45%" />
 </p>
 
