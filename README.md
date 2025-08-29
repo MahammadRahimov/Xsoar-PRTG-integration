@@ -20,3 +20,13 @@ The integration also supports resetting the alert fetch state to clear previousl
 | `remove-exclusions`     | Removes an exclusion rule by its ID.                                                             | `ID`<br>`Username`                         | –                      | `!remove-exclusions ID=3 Username=admin`                                        |
 | `reset-exclusions`      | Clears all existing exclusion rules.                                                             | –                                          | –                      | `!reset-exclusions`                                                             |
 | `reset-last-run`        | Resets the fetch context so all current alerts are fetched again.                                | –                                          | –                      | `!reset-last-run`                                                               |
+
+
+## Reminder
+
+> This repository contains only the **source code** for the **PRTG Integration v1** for Cortex XSOAR.  
+> It is **not a complete content pack** — it does not include Playbooks, Dashboards, Classifiers, or Layouts.  
+>  
+> If you have questions, issues, or feedback, feel free to reach out:  
+> - **Email**: Mahammad.Rahimov@proton.me  
+> - **LinkedIn**: [Your LinkedIn Profile](https://www.linkedin.com/in/mahammadr/)
