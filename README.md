@@ -7,11 +7,9 @@ Leverage the **PRTG Network Monitor** integration to fetch real-time network dat
 <div align="center" style="display: flex; justify-content: center; gap: 2.5rem; flex-wrap: wrap; margin: 2rem 0;">
   <figure style="flex: 1 1 300px; max-width: 320px; text-align: center;">
     <img src="https://searchvectorlogo.com/wp-content/uploads/2021/03/prtg-network-monitor-logo-vector.png" alt="PRTG Logo" style="width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);" />
-    <figcaption style="font-weight: 600; margin-top: 0.5rem; color: #2c3e50;">Device Overview</figcaption>
   </figure>
   <figure style="flex: 1 1 300px; max-width: 320px; text-align: center;">
     <img src="https://i0.wp.com/slashnext.com/wp-content/uploads/2020/11/Cortex_XSoar_logos_RGB-Vertical.png" alt="Cortex XSOAR Logo" style="width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);" />
-    <figcaption style="font-weight: 600; margin-top: 0.5rem; color: #2c3e50;">Sensor Status</figcaption>
   </figure>
 </div>
 
